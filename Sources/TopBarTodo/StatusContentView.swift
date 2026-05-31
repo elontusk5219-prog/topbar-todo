@@ -62,7 +62,7 @@ final class StatusContentView: NSView {
 
     private func makeImage(text: String, color: NSColor) -> NSImage {
         let attr = NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+            .font: NSFont.systemFont(ofSize: 12, weight: .regular),
             .foregroundColor: color,
         ])
         let textSize = attr.size()

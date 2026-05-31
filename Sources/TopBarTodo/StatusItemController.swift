@@ -16,7 +16,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private var appearanceObserver: NSKeyValueObservation?
 
     /// 顶栏文字最长字数,超出截断。
-    private let maxChars = 24
+    private let maxChars = 12
 
     init(store: TodoStore) {
         self.store = store
@@ -112,7 +112,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     }
 
     private func applyWidth() {
-        statusItem.length = content.desiredWidth + 14   // 左右留白
+        statusItem.length = content.desiredWidth + 8   // 左右留白
     }
 
     private func truncate(_ s: String) -> String {
