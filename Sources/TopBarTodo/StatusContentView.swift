@@ -1,15 +1,17 @@
 import AppKit
 
-/// 菜单栏状态项的自绘视图:把"清单图标 + 文字"渲染成一张图作为图层内容,
+/// 菜单栏状态项的自绘视图:把待办文字渲染成一张图作为图层内容,
 /// 切换时用 CATransition 做"上卷"翻页(旧的往上滚出、新的从下滚入)。
 /// 自身不接收点击(hitTest 返回 nil),交给宿主按钮处理。
 final class StatusContentView: NSView {
     /// 本次渲染后,内容的理想宽度(供控制器设置 statusItem.length)。
     private(set) var desiredWidth: CGFloat = 24
 
+    /// 无待办时的占位文字,保证状态项仍有内容可点。
+    static let emptyPlaceholder = "待办"
+
     private var currentText: String?
     private let height: CGFloat = 18
-    private let iconTextGap: CGFloat = 4
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -24,13 +26,14 @@ final class StatusContentView: NSView {
     /// 让点击穿透到宿主 NSStatusBarButton,由它触发 action。
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// 更新显示。text 为 nil 时只画图标(空列表态);animated 时播放上卷翻页。
+    /// 更新显示。text 为 nil/空时显示占位文字「待办」;animated 时播放上卷翻页。
     func update(text: String?, animated: Bool) {
+        let display = (text?.isEmpty == false) ? text! : Self.emptyPlaceholder
         let color = currentColor()
-        let image = makeImage(text: text, color: color)
+        let image = makeImage(text: display, color: color)
         desiredWidth = image.size.width
 
-        if animated, text != currentText {
+        if animated, display != currentText {
             let t = CATransition()
             t.type = .push
             t.subtype = .fromBottom   // 新内容从下进入、旧的向上推出 = 上卷
@@ -39,7 +42,7 @@ final class StatusContentView: NSView {
             layer?.add(t, forKey: "roll")
         }
         layer?.contents = image
-        currentText = text
+        currentText = display
     }
 
     /// 外观变化(深浅色菜单栏切换)时重画当前内容,不带动画。
@@ -57,43 +60,18 @@ final class StatusContentView: NSView {
         return match == .darkAqua ? .white : .black
     }
 
-    private func makeImage(text: String?, color: NSColor) -> NSImage {
-        let symbol = tintedSymbol(color)
-        let symbolSize = symbol.size
+    private func makeImage(text: String, color: NSColor) -> NSImage {
+        let attr = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .regular),
+            .foregroundColor: color,
+        ])
+        let textSize = attr.size()
+        let width = max(ceil(textSize.width), 1)
 
-        let attr: NSAttributedString? = text.map {
-            NSAttributedString(string: $0, attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .regular),
-                .foregroundColor: color,
-            ])
-        }
-        let textSize = attr?.size() ?? .zero
-        let gap = attr == nil ? 0 : iconTextGap
-        let width = ceil(symbolSize.width + gap + textSize.width)
-
-        let image = NSImage(size: NSSize(width: max(width, 1), height: height))
+        let image = NSImage(size: NSSize(width: width, height: height))
         image.lockFocus()
-        symbol.draw(
-            at: NSPoint(x: 0, y: (height - symbolSize.height) / 2),
-            from: .zero, operation: .sourceOver, fraction: 1
-        )
-        if let attr {
-            attr.draw(at: NSPoint(x: symbolSize.width + gap, y: (height - textSize.height) / 2))
-        }
+        attr.draw(at: NSPoint(x: 0, y: (height - textSize.height) / 2))
         image.unlockFocus()
         return image
-    }
-
-    private func tintedSymbol(_ color: NSColor) -> NSImage {
-        let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
-        let base = NSImage(systemSymbolName: "checklist", accessibilityDescription: "待办")?
-            .withSymbolConfiguration(config) ?? NSImage()
-        let tinted = NSImage(size: base.size, flipped: false) { rect in
-            base.draw(in: rect)
-            color.set()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
-        return tinted
     }
 }
