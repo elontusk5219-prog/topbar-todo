@@ -70,7 +70,7 @@ struct TodoPanel: View {
                 }
             }
         }
-        .frame(maxHeight: 320)
+        .frame(maxHeight: .infinity)
     }
 
     private func row(_ item: TodoItem) -> some View {

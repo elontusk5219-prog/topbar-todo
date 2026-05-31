@@ -142,3 +142,12 @@ TopBarTodo/
 - **调度归位**:轮播定时器移出 `TodoStore`,改由 `StatusItemController` 持有——单次调度、每跳按当前 `carouselInterval` 重排;未完成 < 2 条时停表。**坑(已修)**:启动时数据已在 `TodoStore.init` 加载完,控制器订阅 `objectWillChange` 之后不会再收到变更,故必须在 `init` 末尾主动 `rescheduleIfNeeded()` 拉起定时器,否则轮播卡在第一条。
 - **结构**:`@main` 用 `NSApplicationDelegateAdaptor` + 空 `Settings` 场景;`AppDelegate` 装配 `StatusItemController`;点击状态项用 `NSPopover(.transient)` 承载 `NSHostingController(TodoPanel)`。
 - **已知环境限制**:带刘海的 Mac 上,菜单栏拥挤时最左侧(最新)的状态项会被刘海藏起来,带文字变宽更易触发。非程序 bug,⌘ 拖动图标或减少菜单栏小程序即可。
+
+## 迭代(2026-05-31):改为悬浮窗(放弃菜单栏)
+
+菜单栏在带刘海的机器上常被遮挡,改成**始终置顶的悬浮窗**。删除 `StatusItemController` / `StatusContentView`;`TodoItem` / `TodoStore` / `TodoPanel` / `LaunchAtLogin` 保留(轮播相关 API 仍在 `TodoStore`,当前形态未用)。
+
+- **FloatingPanel**(`NSPanel` 子类):`[.borderless, .nonactivatingPanel]` + `level = .floating` + `collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]`,`canBecomeKey` 放开以便文字输入,`becomesKeyOnlyIfNeeded` 避免抢焦点,`isMovableByWindowBackground` 拖动整窗。
+- **FloatingRootView**:`TodoPanel` 套 `.ultraThinMaterial` + 圆角;`.onHover` 驱动整体 `opacity`(0.6↔1.0)实现"移开变淡"。
+- **尺寸坑(已修)**:① 用 `NSHostingView` 当 `contentView`(设 `contentViewController` 会把窗口缩到 `ScrollView` 近乎为 0 的 fitting size);② TodoPanel 列表改 `maxHeight: .infinity` 撑满;③ 只记忆位置、还原后强制回固定 320×420,并加"不在任何屏幕则重定位"兜底,避免历史坏 frame。
+- 仍是 `.accessory`(无 Dock 图标),`@main` 用 `NSApplicationDelegateAdaptor` + 空 `Settings` 场景。
