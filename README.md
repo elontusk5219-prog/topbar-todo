@@ -2,7 +2,8 @@
 
 常驻 macOS 菜单栏(顶栏)的待办备忘录。
 
-- 顶栏每 4 秒**自动轮播**显示一条未完成待办。
+- 顶栏**自动轮播**显示未完成待办,切换时是**上卷翻页**动画(旧的上滚出、新的下滚入)。
+- **间隔随条数自适应**:整轮约 12 秒,每条 `clamp(12/条数, 2, 6)` 秒——条多看得快、条少不催。
 - 点击图标**展开面板**:加待办、勾选完成、删除。
 - 完成项**加删除线保留**(可取消),顶栏不再轮播它。
 - 数据存在本地 UserDefaults,重启不丢。
@@ -28,9 +29,13 @@ swift build           # 仅编译
 
 ```
 Sources/
-  TopBarTodoCore/     # 纯逻辑,无 UI:TodoItem、TodoStore(增删改 + 持久化 + 轮播)
-  TopBarTodo/         # SwiftUI:App、MenuBarLabel、TodoPanel、LaunchAtLogin
-Tests/TopBarTodoCoreTests/   # TodoStore 单测
+  TopBarTodoCore/     # 纯逻辑,无 UI:TodoItem、TodoStore(增删改 + 持久化 + 轮播下标 + 自适应间隔)
+  TopBarTodo/         # App(@main + AppDelegate)
+                      #   StatusItemController  AppKit 菜单栏:NSStatusItem + NSPopover + 轮播调度
+                      #   StatusContentView     状态项自绘 + CATransition 上卷翻页
+                      #   TodoPanel             SwiftUI 展开面板(由 NSPopover 承载)
+                      #   LaunchAtLogin         SMAppService 开机自启
+Tests/TopBarTodoCoreTests/   # TodoStore 单测(含自适应间隔)
 docs/superpowers/specs/      # 设计文档
 build.sh              # 打包脚本
 ```

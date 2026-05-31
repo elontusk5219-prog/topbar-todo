@@ -1,16 +1,11 @@
 import SwiftUI
-import TopBarTodoCore
 
 @main
 struct TopBarTodoApp: App {
-    @StateObject private var store = TodoStore()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
-            TodoPanel(store: store)
-        } label: {
-            MenuBarLabel(store: store)
-        }
-        .menuBarExtraStyle(.window)
+        // 菜单栏由 AppDelegate 装配;这里只需要一个合法的(且不会显示的)场景。
+        Settings { EmptyView() }
     }
 }

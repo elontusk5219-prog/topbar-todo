@@ -19,7 +19,7 @@ final class TodoStoreTests: XCTestCase {
     }
 
     private func makeStore() -> TodoStore {
-        TodoStore(defaults: defaults, interval: 4, autostartTimer: false)
+        TodoStore(defaults: defaults)
     }
 
     private func seed(_ items: [TodoItem]) {
@@ -113,5 +113,23 @@ final class TodoStoreTests: XCTestCase {
         XCTAssertNotNil(store.currentDisplay)
         store.toggle(store.items[0].id)
         XCTAssertNil(store.currentDisplay)
+    }
+
+    func testCarouselIntervalAdaptsToPendingCountAndClamps() {
+        func interval(pending: Int) -> TimeInterval {
+            let base = Date(timeIntervalSince1970: 1000)
+            let items = (0..<pending).map {
+                TodoItem(text: "\($0)", isDone: false, createdAt: base.addingTimeInterval(Double($0)))
+            }
+            defaults.set(try! JSONEncoder().encode(items), forKey: "todos.v1")
+            return makeStore().carouselInterval
+        }
+        XCTAssertEqual(interval(pending: 0), 6, accuracy: 0.001)   // 空:用默认上限
+        XCTAssertEqual(interval(pending: 1), 6, accuracy: 0.001)   // 12/1 钳到 6
+        XCTAssertEqual(interval(pending: 2), 6, accuracy: 0.001)   // 12/2
+        XCTAssertEqual(interval(pending: 3), 4, accuracy: 0.001)   // 12/3
+        XCTAssertEqual(interval(pending: 4), 3, accuracy: 0.001)   // 12/4
+        XCTAssertEqual(interval(pending: 6), 2, accuracy: 0.001)   // 12/6
+        XCTAssertEqual(interval(pending: 12), 2, accuracy: 0.001)  // 12/12 钳到 2(下限)
     }
 }

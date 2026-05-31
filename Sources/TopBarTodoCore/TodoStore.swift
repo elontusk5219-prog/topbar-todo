@@ -2,7 +2,7 @@ import Foundation
 import Combine
 
 /// 应用的逻辑中枢:持有待办列表、负责增删改、持久化,以及顶栏轮播下标的推进。
-/// 不依赖任何 UI 框架,可独立单测。
+/// 不依赖任何 UI;轮播的"何时切"由外部(StatusItemController)按 `carouselInterval` 调度。
 public final class TodoStore: ObservableObject {
     /// 全部待办(含已完成),按加入顺序保存。
     @Published public private(set) var items: [TodoItem] = []
@@ -11,24 +11,11 @@ public final class TodoStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let storageKey = "todos.v1"
-    private let interval: TimeInterval
-    private var timer: Timer?
 
-    /// - Parameters:
-    ///   - defaults: 持久化用的 UserDefaults,测试可注入独立 suite。
-    ///   - interval: 轮播间隔(秒)。
-    ///   - autostartTimer: 是否自动启动轮播定时器,测试时关掉以手动驱动。
-    public init(defaults: UserDefaults = .standard, interval: TimeInterval = 4, autostartTimer: Bool = true) {
+    /// - Parameter defaults: 持久化用的 UserDefaults,测试可注入独立 suite。
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.interval = interval
         load()
-        if autostartTimer {
-            startTimer()
-        }
-    }
-
-    deinit {
-        timer?.invalidate()
     }
 
     // MARK: - 派生数据
@@ -43,6 +30,14 @@ public final class TodoStore: ObservableObject {
         let p = pending
         guard !p.isEmpty else { return nil }
         return p[displayIndex % p.count]
+    }
+
+    /// 轮播间隔:整轮时长大致固定(~12s),按未完成条数均摊,钳在 2~6 秒。
+    /// 条多看得快、条少不催。
+    public var carouselInterval: TimeInterval {
+        let n = pending.count
+        guard n > 0 else { return 6 }
+        return min(6, max(2, 12.0 / Double(n)))
     }
 
     // MARK: - 变更
@@ -82,12 +77,6 @@ public final class TodoStore: ObservableObject {
             displayIndex = 0
         } else if displayIndex >= count {
             displayIndex %= count
-        }
-    }
-
-    private func startTimer() {
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            self?.advance()
         }
     }
 

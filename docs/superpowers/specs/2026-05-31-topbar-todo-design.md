@@ -132,3 +132,13 @@ TopBarTodo/
 - 完成:加删除线保留、可取消,顶栏不轮播。
 - 位置:`~/Desktop/个人项目/TopBarTodo/`,独立 git 仓库。
 - 开机自启:保留(`SMAppService`)。
+
+## 迭代(2026-05-31):自适应间隔 + 上卷翻页
+
+为做出"真翻页"动画,菜单栏从 SwiftUI `MenuBarExtra` 改为 **AppKit 自绘**。以上"技术/模块"中关于 `MenuBarExtra` / `MenuBarLabel` 的描述被本节取代;`TodoItem` / `TodoStore` / `TodoPanel` / `LaunchAtLogin` 不变。
+
+- **轮播间隔自适应**:整轮 ~12 秒,每条 `clamp(12/未完成数, 2, 6)` 秒。逻辑放在 `TodoStore.carouselInterval`(纯函数,已单测)。
+- **上卷翻页**:`StatusContentView`(自绘 `NSStatusItem` 内容)把"图标 + 文字"渲染成图作为图层内容,切换时用 `CATransition(.push, .fromBottom)` 做旧上滚出、新下滚入。
+- **调度归位**:轮播定时器移出 `TodoStore`,改由 `StatusItemController` 持有——单次调度、每跳按当前 `carouselInterval` 重排;未完成 < 2 条时停表。**坑(已修)**:启动时数据已在 `TodoStore.init` 加载完,控制器订阅 `objectWillChange` 之后不会再收到变更,故必须在 `init` 末尾主动 `rescheduleIfNeeded()` 拉起定时器,否则轮播卡在第一条。
+- **结构**:`@main` 用 `NSApplicationDelegateAdaptor` + 空 `Settings` 场景;`AppDelegate` 装配 `StatusItemController`;点击状态项用 `NSPopover(.transient)` 承载 `NSHostingController(TodoPanel)`。
+- **已知环境限制**:带刘海的 Mac 上,菜单栏拥挤时最左侧(最新)的状态项会被刘海藏起来,带文字变宽更易触发。非程序 bug,⌘ 拖动图标或减少菜单栏小程序即可。
