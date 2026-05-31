@@ -2,9 +2,11 @@ import SwiftUI
 import AppKit
 import TopBarTodoCore
 
-/// 点开菜单栏图标后的面板:标题、添加行、列表(勾选/删除)、底部开关与退出。
+/// 悬浮面板内容:标题(带折叠箭头)、添加行、列表(勾选/删除)、底部开关与退出。
+/// 折叠时只保留标题行;宽高由所在窗口决定(不再固定宽度)。
 struct TodoPanel: View {
     @ObservedObject var store: TodoStore
+    @Binding var collapsed: Bool
     @StateObject private var launch = LaunchAtLogin()
     @State private var newText: String = ""
 
@@ -15,18 +17,30 @@ struct TodoPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            Divider()
-            addRow
-            Divider()
-            list
-            Divider()
-            footer
+            if !collapsed {
+                Divider()
+                addRow
+                Divider()
+                list
+                Divider()
+                footer
+            }
         }
-        .frame(width: 300)
+        .frame(minWidth: 240, maxWidth: .infinity)
     }
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
+            Button(action: { collapsed.toggle() }) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .rotationEffect(.degrees(collapsed ? -90 : 0))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(collapsed ? "展开" : "折叠")
+
             Text("待办").font(.headline)
             Spacer()
             Text("\(store.pending.count) 待完成")

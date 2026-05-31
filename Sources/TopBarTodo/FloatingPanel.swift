@@ -2,14 +2,13 @@ import AppKit
 import SwiftUI
 import TopBarTodoCore
 
-/// 始终置顶、跨所有 Space、可浮在全屏 app 之上的无边框面板。
-/// 用 .nonactivatingPanel + becomesKeyOnlyIfNeeded:点它不会激活本 app / 抢走你当前 app 的焦点,
-/// 但点输入框时面板能成为 key 接收键盘输入。
+/// 始终置顶、跨所有 Space、可浮在全屏 app 之上、可调整大小的无边框面板。
+/// .nonactivatingPanel + becomesKeyOnlyIfNeeded:点它不抢走当前 app 焦点,但点输入框能接收键盘输入。
 final class FloatingPanel: NSPanel {
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless, .resizable, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
@@ -30,28 +29,89 @@ final class FloatingPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// 创建并持有悬浮面板,装配 SwiftUI 内容、记忆位置、首启定位到右上角。
-final class FloatingPanelController {
+/// 创建并持有悬浮面板:装配 SwiftUI 内容、折叠/展开(改窗口高度)、记忆展开时的位置与大小。
+final class FloatingPanelController: NSObject, NSWindowDelegate {
     private let panel: FloatingPanel
-    private let autosaveName = "TopBarTodoFloatPanelV3"
-    private static let panelSize = NSSize(width: 320, height: 420)
+    private let defaults = UserDefaults.standard
+    private let frameKey = "floatPanelFrame.v1"
+
+    private static let defaultSize = NSSize(width: 320, height: 420)
+    private static let expandedMinHeight: CGFloat = 160
+    private static let collapsedHeight: CGFloat = 56
+
+    private var isCollapsed = false
+    private var expandedHeight = defaultSize.height
 
     init(store: TodoStore) {
-        // 固定尺寸:用 NSHostingView 当 contentView(设 contentViewController 会让窗口缩到
-        // ScrollView 那个近乎为 0 的 fitting size,把面板压扁)。
-        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: Self.panelSize))
+        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: Self.defaultSize))
+        super.init()
 
-        let hosting = NSHostingView(rootView: FloatingRootView(store: store))
+        let root = FloatingRootView(store: store) { [weak self] collapsed in
+            self?.setCollapsed(collapsed)
+        }
+        let hosting = NSHostingView(rootView: root)
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
 
-        // 只记忆位置:还原后强制回固定尺寸,避免历史坏 frame 把窗口压小。
-        let hadSavedFrame = panel.setFrameUsingName(autosaveName)
-        panel.setFrameAutosaveName(autosaveName)
-        panel.setContentSize(Self.panelSize)
-        if !hadSavedFrame || !isOnAnyScreen(panel.frame) { positionTopRight() }
+        panel.delegate = self
+        panel.minSize = NSSize(width: 240, height: Self.expandedMinHeight)
+        panel.maxSize = NSSize(width: 2000, height: 2000)
 
+        restoreFrame()
+        expandedHeight = panel.frame.height
         panel.orderFrontRegardless()
+    }
+
+    // MARK: - 折叠 / 展开
+
+    private func setCollapsed(_ collapsed: Bool) {
+        guard collapsed != isCollapsed else { return }
+        isCollapsed = collapsed
+        if collapsed {
+            expandedHeight = panel.frame.height            // 记住展开高度
+            panel.minSize = NSSize(width: 240, height: Self.collapsedHeight)
+            panel.maxSize = NSSize(width: 2000, height: Self.collapsedHeight)  // 折叠态锁定高度
+            resizeKeepingTop(to: Self.collapsedHeight)
+        } else {
+            panel.minSize = NSSize(width: 240, height: Self.expandedMinHeight)
+            panel.maxSize = NSSize(width: 2000, height: 2000)
+            resizeKeepingTop(to: expandedHeight)
+        }
+    }
+
+    /// 改高度时保持顶边不动(向上折叠 / 向下展开)。
+    private func resizeKeepingTop(to height: CGFloat) {
+        var f = panel.frame
+        let top = f.maxY
+        f.size.height = height
+        f.origin.y = top - height
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.22
+            ctx.allowsImplicitAnimation = true
+            panel.animator().setFrame(f, display: true)
+        }
+    }
+
+    // MARK: - 位置/大小记忆(仅展开态)
+
+    func windowDidResize(_ notification: Notification) { saveFrameIfExpanded() }
+    func windowDidMove(_ notification: Notification) { saveFrameIfExpanded() }
+
+    private func saveFrameIfExpanded() {
+        guard !isCollapsed else { return }
+        defaults.set(NSStringFromRect(panel.frame), forKey: frameKey)
+    }
+
+    private func restoreFrame() {
+        if let s = defaults.string(forKey: frameKey) {
+            let f = NSRectFromString(s)
+            if f.width >= 240, f.height >= Self.expandedMinHeight, isOnAnyScreen(f) {
+                panel.setFrame(f, display: false)
+                return
+            }
+        }
+        panel.setContentSize(Self.defaultSize)
+        positionTopRight()
     }
 
     private func isOnAnyScreen(_ frame: NSRect) -> Bool {
